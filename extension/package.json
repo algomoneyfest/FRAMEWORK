@@ -1,0 +1,13 @@
+{
+  "name": "codex-thread-bridge",
+  "publisher": "local-research",
+  "version": "1.0.0",
+  "displayName": "Codex · Puente de hilos locales",
+  "description": "Envíos locales verificados a sesiones existentes de Copilot Chat.",
+  "engines": {"vscode": "^1.138.0"},
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false}
+}

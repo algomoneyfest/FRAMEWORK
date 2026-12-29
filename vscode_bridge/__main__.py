@@ -1,0 +1,136 @@
+"""Command-line JSON interface. Standard input is UTF-8."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from . import Bridge, BridgeError
+
+
+def parser():
+    p = argparse.ArgumentParser(
+        prog="bridge", description="Consultar y dirigir hilos locales de VS Code."
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for op in ["workspaces", "aliases"]:
+        sub.add_parser(op)
+    for op in ["enable", "disable", "doctor"]:
+        sub.add_parser(op).add_argument("workspace")
+    q = sub.add_parser("list")
+    q.add_argument("-w", "--workspace")
+    q.add_argument("-s", "--search", default="")
+    q.add_argument("-n", "--limit", type=int, default=30)
+    q = sub.add_parser("bind")
+    q.add_argument("alias")
+    q.add_argument("thread")
+    q.add_argument("--replace", action="store_true")
+    q = sub.add_parser("status")
+    q.add_argument("threads", nargs="+")
+    sub.add_parser("probe").add_argument("thread")
+    q = sub.add_parser("result")
+    q.add_argument("thread")
+    q.add_argument("--request")
+    q = sub.add_parser("wait")
+    q.add_argument("thread")
+    q.add_argument("--timeout", type=int, default=300)
+    q.add_argument("--interval", type=int, default=4)
+    for op in ["send", "batch"]:
+        q = sub.add_parser(op)
+        q.add_argument(
+            "--select",
+            action="store_true",
+            help="Permitir que VS Code muestre el hilo en una pestaña si está inactivo.",
+        )
+        q.add_argument("--timeout", type=int, default=45)
+        if op == "send":
+            q.add_argument("thread")
+            q.add_argument("--expected", help="Último request_id esperado")
+            q.add_argument("--delivery", help="ID único de entrega repetible (8-96 caracteres)")
+            g = q.add_mutually_exclusive_group(required=True)
+            g.add_argument("--file", help="Archivo UTF-8 o - para stdin")
+            g.add_argument("--text")
+        else:
+            q.add_argument("file", help="Objeto JSON con un mensaje por alias o ID")
+            q.add_argument("--batch-id", required=True)
+    sub.add_parser("receipt").add_argument("delivery")
+    return p
+
+
+def source(file):
+    return (
+        sys.stdin.buffer.read().decode("utf-8-sig")
+        if file == "-"
+        else Path(file).read_text(encoding="utf-8-sig")
+    )
+
+
+def unique(items):
+    data = dict(items)
+    if len(items) != len(data):
+        raise BridgeError("El JSON incluye destinos duplicados.")
+    return data
+
+
+def execute(a):
+    b = Bridge()
+    if a.cmd == "workspaces":
+        return b.workspaces()
+    if a.cmd == "aliases":
+        return b.aliases()
+    if a.cmd in ("enable", "disable"):
+        return b.enable(a.workspace, a.cmd == "enable")
+    if a.cmd == "doctor":
+        return b.doctor(a.workspace)
+    if a.cmd == "list":
+        return b.list_threads(a.workspace, a.search, a.limit)
+    if a.cmd == "bind":
+        return b.bind(a.alias, a.thread, replace=a.replace)
+    if a.cmd == "status":
+        return b.statuses(a.threads)
+    if a.cmd == "probe":
+        return b.probe(a.thread)
+    if a.cmd == "result":
+        return b.result(a.thread, a.request)
+    if a.cmd == "wait":
+        return b.wait(a.thread, timeout=a.timeout, interval=a.interval)
+    if a.cmd == "send":
+        msg = source(a.file) if a.file is not None else a.text
+        return b.send(
+            a.thread,
+            msg,
+            select=a.select,
+            delivery=a.delivery,
+            expected=a.expected,
+            timeout=a.timeout,
+        )
+    if a.cmd == "batch":
+        batch = json.loads(source(a.file), object_pairs_hook=unique)
+        if not isinstance(batch, dict) or not all(
+            isinstance(t, str) and t.strip() for t in batch.values()
+        ):
+            raise BridgeError("El lote debe contener mensajes no vacíos.")
+        return b.send_many(batch, select=a.select, batch_id=a.batch_id, timeout=a.timeout)
+    if a.cmd == "receipt":
+        return b.receipt(a.delivery)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    args = parser().parse_args()
+    try:
+        result = execute(args)
+        rows = result.values() if args.cmd in ("batch", "status") else [result]
+        bad = any(
+            isinstance(r, dict)
+            and (r.get("error") or r.get("status") in ("rejected", "unknown", "in_flight"))
+            for r in rows
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 1 if bad else 0
+    except (BridgeError, OSError, ValueError) as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
