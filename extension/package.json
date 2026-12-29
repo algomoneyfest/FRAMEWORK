@@ -2,12 +2,37 @@
   "name": "codex-thread-bridge",
   "publisher": "local-research",
   "version": "1.0.0",
-  "displayName": "Codex · Puente de hilos locales",
-  "description": "Envíos locales verificados a sesiones existentes de Copilot Chat.",
-  "engines": {"vscode": "^1.138.0"},
-  "categories": ["Other"],
+  "displayName": "Codex ↔ VS Code Bridge for Copilot Chat",
+  "description": "Route tasks to local Copilot Chat threads from Python or Codex on Windows. Monitor backtesting and MQL5 development without repeated status prompts.",
+  "engines": {
+    "vscode": "^1.138.0"
+  },
+  "categories": [
+    "Other"
+  ],
   "main": "./extension.js",
-  "extensionKind": ["ui"],
-  "activationEvents": ["onStartupFinished"],
-  "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false}
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "keywords": [
+    "codex",
+    "chatgpt",
+    "copilot",
+    "backtesting",
+    "mql5"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/algomoneyfest/FRAMEWORK.git"
+  },
+  "homepage": "https://github.com/algomoneyfest/FRAMEWORK#readme"
 }

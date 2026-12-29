@@ -1,20 +1,39 @@
-# Codex ↔ VS Code Bridge
+# ChatGPT Codex ↔ VS Code Bridge for Algorithmic Trading
 
-**Send a task once. Check progress locally. Read the result when it’s ready.**
+**Run a backtest in one VS Code chat and review the code in another. Check both from Python without sending a new prompt.**
 
-[Follow @AMoneyfest on X](https://x.com/AMoneyfest) · [Donate](#donations) · [Guía en español](#guía-en-español)
+Built by [Algomoneyfest](https://github.com/algomoneyfest) · [**Follow @AMoneyfest on X**](https://x.com/AMoneyfest) · [Donate](#donations) · [Español](#guía-en-español)
 
-A Windows CLI, Python module and small VS Code extension for people who run long research jobs in GitHub Copilot Chat. A local assistant such as Codex with shell access can use this bridge to address an existing VS Code thread by workspace and ID. You can run the same commands yourself from PowerShell.
+This Windows tool connects **OpenAI Codex** or any local command line to existing **GitHub Copilot Chat** conversations in **Visual Studio Code**. It gives algorithmic traders and quantitative developers a way to track long experiments without paying for repeated AI status requests.
 
-For example, a trader can leave a backtest running, check two research threads every ten minutes and read the final answers without sending repeated “Are you done?” prompts. This repository includes only the bridge. It has no broker connection, trading strategies or market data.
+## What problem does the bridge solve?
+
+A MetaTrader 5 (MT5) strategy optimization might run while you work on a different Expert Advisor. Give each thread a short alias and skip the repeated check-ins. The bridge checks the saved state locally, so you decide when a result needs another model call.
+
+| Research workflow | Example task in VS Code | What the bridge does |
+| --- | --- | --- |
+| Python backtesting | Compare transaction costs in a parameter sweep | Send one instruction to the right thread and track its status |
+| MQL5 development | Review an Expert Advisor before testing it in the MT5 Strategy Tester | Read a completed review by request ID |
+| Quantitative research | Check that a walk-forward test produced its out-of-sample report | Monitor several chats, then retrieve the answer and verify the file locally |
+
+The bridge handles messages. Your existing scripts and tools run the experiments. No trading strategy, broker login or order execution code is included.
+
+## How to reduce token usage
+
+A two-hour run with ten-minute checks takes 13 local reads including the initial one. The Python loop below sends **zero status prompts**. The initial research task, any model activity inside the VS Code chat and any AI summary still have their normal costs. Run the loop locally to keep the AI agent idle between updates.
+
+```text
+Codex or PowerShell  →  Python bridge  →  VS Code extension  →  selected Copilot Chat
+Local status check   →  saved session  →  JSON on your PC
+```
+
+For a ChatGPT workflow, use a local Codex session that can execute shell commands. A standalone browser chat has no direct access to this CLI. You can also use it from Python without Codex.
 
 | Action | What happens |
 | --- | --- |
 | `list`, `status`, `wait`, `result` | Read saved VS Code data locally. These commands make zero model requests. |
 | `doctor`, `probe` | Check the local extension and the selected thread without submitting a prompt. |
 | `send`, `batch` | Submit text to Copilot Chat. Its model, permissions, plan and usage limits apply. |
-
-**Token use.** Run polling in a local script. Asking a model to run each check or summarize each result can still use tokens. The bridge does not connect a standalone ChatGPT web chat to your PC. Your assistant needs permission to run local commands.
 
 ## Quick start
 
@@ -133,7 +152,9 @@ python install.py --build-only bridge.vsix
 
 ## Guía en español
 
-Este puente permite enviar una instrucción desde Codex con acceso local a un hilo existente de Copilot Chat en VS Code. Podés dejar que un script consulte el estado de varios trabajos cada diez minutos sin hacer nuevas llamadas a un modelo. Los mensajes que enviás y los resúmenes que pedís a una IA sí pueden consumir tokens.
+**Puente entre ChatGPT Codex y Visual Studio Code para trading algorítmico.** Si desarrollás robots de trading en MQL5 o hacés backtesting en Python, podés supervisar varios hilos de GitHub Copilot Chat desde una sola terminal de Windows. [Seguí a @AMoneyfest en X](https://x.com/AMoneyfest) · [Donaciones](#donations).
+
+Por ejemplo, dejá una optimización de parámetros de MetaTrader 5 en un hilo y una revisión de código en otro. El puente consulta los estados guardados en tu PC y devuelve el resultado de cada hilo. El ahorro de tokens viene de reemplazar preguntas repetidas por lecturas locales. Los trabajos que le enviás a la IA y los resúmenes que le pedís sí pueden consumir tokens.
 
 1. Descargá el repositorio y ejecutá `python bridge.py list`. Copiá el campo `target` de tu hilo y asignale un alias con `python bridge.py bind research "<target>"`.
 2. Para consultar, usá `python bridge.py status research`. Para enviar mensajes, instalá la extensión con `python install.py`, recargá VS Code y habilitá solo tu proyecto con `python bridge.py enable <espacio>`.

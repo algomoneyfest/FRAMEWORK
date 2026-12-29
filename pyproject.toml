@@ -5,9 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "codex-vscode-bridge"
 version = "1.0.0"
-description = "Puente local para consultar y enviar a hilos existentes de VS Code"
+description = "Local Python bridge for Codex and VS Code Copilot Chat. Monitor algorithmic trading research, Python backtests and MQL5 development on Windows."
 requires-python = ">=3.10"
 dependencies = []
+readme = "README.md"
+keywords = ["codex", "chatgpt", "vscode", "github-copilot", "algorithmic-trading", "backtesting", "mql5", "mt5", "token-usage"]
+
+[project.urls]
+Repository = "https://github.com/algomoneyfest/FRAMEWORK"
+Author = "https://x.com/AMoneyfest"
+Donations = "https://github.com/algomoneyfest/FRAMEWORK#donations"
 
 [project.scripts]
 codex-vscode-bridge = "vscode_bridge.__main__:main"
