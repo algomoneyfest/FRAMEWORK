@@ -6,7 +6,7 @@ Built by [Algomoneyfest](https://github.com/algomoneyfest) · [**Follow @AMoneyf
 
 This Windows tool connects **OpenAI Codex** or any local command line to existing **GitHub Copilot Chat** conversations in **Visual Studio Code**. It gives algorithmic traders and quantitative developers a way to track long experiments without paying for repeated AI status requests.
 
-**New in v1.1.1** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). The watcher now follows system-generated terminal completion notices with a matching execution ID. A user message that merely looks like a terminal notice still stops the watch. [Guía de avisos en español](#aviso-directo-a-codex).
+**New in v1.1.2** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). A terminal command can fail while the agent continues working. The watcher now recognizes VS Code completion notices with and without a numeric exit code. It checks the system flag and execution ID and waits for the saved turn to finish. [Guía de avisos en español](#aviso-directo-a-codex).
 
 ## What problem does the bridge solve?
 
@@ -196,6 +196,8 @@ Por ejemplo, dejá una optimización de parámetros de MetaTrader 5 en un hilo y
 4. Ejecutá `python bridge.py wait research --interval 600 --timeout 7200` y consultá `python bridge.py result research`. Verificá que se hayan generado los archivos que esperabas antes de dar por terminado un trabajo.
 
 ### Aviso directo a Codex
+
+Desde la versión 1.1.2, si un comando termina con un código de error y el agente sigue trabajando, el puente mantiene el seguimiento. Comprueba que el aviso sea del sistema y que coincida el identificador de ejecución. Revisá los resultados al recibir el aviso porque un comando previo pudo haber fallado.
 
 El ejemplo del paso 6 supervisa un pedido concreto y avisa una vez a un hilo local. El proceso comprueba archivos en la PC sin consultar al modelo. Con `--require` espera el informe y con `--desktop` puede abrir el hilo de destino. Para un trabajo que requiere varios informes, repetí `--require`. El monitoreo termina al avisar o al vencer el plazo. Cada nuevo pedido necesita su propio seguimiento.
 

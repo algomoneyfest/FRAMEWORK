@@ -102,6 +102,58 @@ class WatchTests(unittest.TestCase):
         self.save(dict(self.turn, requestId="other", message="different job"), auto)
         self.assertEqual(self.event(r), "superseded")
 
+    def test_terminal_exit_codes_keep_watch_bound_to_original_request(self):
+        job = self.arm(require=[self.out])
+        notice = f"[Terminal {VS} notification: command completed with exit code "
+        auto = dict(
+            self.turn,
+            requestId="two",
+            isSystemInitiated=True,
+            terminalExecutionId=VS,
+            message=notice + "1. The terminal has been cleaned up.]\nTerminal output:\nprivate",
+        )
+        self.save(dict(auto, modelState={"value": 0}))
+        self.assertIsNone(self.event(job))
+        self.save(auto)
+        self.assertEqual(self.event(job), "incomplete")
+        self.out.write_text("report")
+        for code in ("0", "1", "127", "-1073741510"):
+            self.save(dict(auto, message=notice + code + ". Done]"))
+            self.assertEqual(self.event(job), "outputs_ready")
+        self.save(auto, dict(self.turn, requestId="three", message="another job"))
+        self.assertEqual(self.event(job), "superseded")
+        self.save(auto)
+        with (
+            patch.object(watch, "_queue", return_value={"status": "queued"}) as send,
+            patch.object(watch.time, "sleep"),
+            patch.object(watch.time, "monotonic", side_effect=[0, 2]),
+        ):
+            self.assertEqual(watch.run(self.b, "check-1")["event"], "outputs_ready")
+            self.assertEqual(watch.run(self.b, "check-1")["status"], "queued")
+            self.assertEqual(send.call_count, 1)
+            self.assertNotIn("private", send.call_args.args[1])
+
+    def test_terminal_exit_code_rejects_unverified_or_malformed_events(self):
+        job = self.arm()
+        notice = f"[Terminal {VS} notification: command completed with exit code "
+        auto = dict(
+            self.turn,
+            requestId="two",
+            isSystemInitiated=True,
+            terminalExecutionId=VS,
+            message=notice + "1. Done]",
+        )
+        for override in (
+            {"isSystemInitiated": False},
+            {"terminalExecutionId": DEST},
+            {"terminalExecutionId": None},
+            {"message": notice + "1x. Done]"},
+            {"message": notice + "1 Done]"},
+            {"message": notice + ". Done]"},
+        ):
+            self.save(dict(auto, **override))
+            self.assertEqual(self.event(job), "superseded")
+
     def test_not_ready(self):
         r = self.arm(require=[self.out])
         self.out.write_bytes(b"")

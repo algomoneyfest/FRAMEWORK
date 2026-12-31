@@ -76,7 +76,12 @@ def _terminal_completion(req, text):
         req.get("isSystemInitiated") is True
         and isinstance(execution, str)
         and GUID.fullmatch(execution.lower()) is not None
-        and text.startswith(f"[Terminal {execution} notification: command completed.")
+        and re.match(
+            rf"\[Terminal {re.escape(execution)} notification: "
+            r"command completed(?: with exit code -?[0-9]+)?\.",
+            text,
+        )
+        is not None
     )
 
 
