@@ -6,7 +6,7 @@ Built by [Algomoneyfest](https://github.com/algomoneyfest) · [**Follow @AMoneyf
 
 This Windows tool connects **OpenAI Codex** or any local command line to existing **GitHub Copilot Chat** conversations in **Visual Studio Code**. It gives algorithmic traders and quantitative developers a way to track long experiments without paying for repeated AI status requests.
 
-**New in v1.1.0** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). Wait locally for a specific task and its reports, then verify receipt in the original conversation. [Guía de avisos en español](#aviso-directo-a-codex).
+**New in v1.1.1** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). The watcher now follows system-generated terminal completion notices with a matching execution ID. A user message that merely looks like a terminal notice still stops the watch. [Guía de avisos en español](#aviso-directo-a-codex).
 
 ## What problem does the bridge solve?
 

@@ -69,6 +69,17 @@ def _fresh(files, since):
     return True
 
 
+def _terminal_completion(req, text):
+    """Only accept VS Code's structured terminal event for the matching execution."""
+    execution = req.get("terminalExecutionId")
+    return (
+        req.get("isSystemInitiated") is True
+        and isinstance(execution, str)
+        and GUID.fullmatch(execution.lower()) is not None
+        and text.startswith(f"[Terminal {execution} notification: command completed.")
+    )
+
+
 def _linked(doc, request, prefix):
     """A different user request must never be mistaken for a completion."""
     seq = doc.get("requests", [])
@@ -77,7 +88,7 @@ def _linked(doc, request, prefix):
         return False
     for i, q in enumerate(seq[pos:]):
         text = user_text(q).strip()
-        if i and text == CONTINUE:
+        if i and (text == CONTINUE or _terminal_completion(q, text)):
             continue
         if not prefix:
             if i:

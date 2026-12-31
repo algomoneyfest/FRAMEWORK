@@ -76,6 +76,32 @@ class WatchTests(unittest.TestCase):
         self.save(dict(self.turn, requestId="two", message="TEST-1 resume", modelId="different"))
         self.assertEqual(self.event(r), "changed")
 
+    def test_terminal_events_continue_the_same_job(self):
+        r = self.arm(require=[self.out])
+        self.out.write_text("report")
+        second = dict(self.turn, requestId="two", message=watch.CONTINUE)
+        auto = dict(
+            self.turn,
+            requestId="three",
+            isSystemInitiated=True,
+            terminalExecutionId=VS,
+            message=f"[Terminal {VS} notification: command completed. Done]",
+        )
+        self.save(second, auto, dict(auto, requestId="four"))
+        self.assertEqual(self.event(r), "outputs_ready")
+        self.save(second, dict(auto, modelState={"value": 0}))
+        self.assertIsNone(self.event(r))
+        for override in (
+            {"isSystemInitiated": False},
+            {"terminalExecutionId": DEST},
+            {"message": "new task"},
+            {"terminalExecutionId": None},
+        ):
+            self.save(second, dict(auto, **override))
+            self.assertEqual(self.event(r), "superseded")
+        self.save(dict(self.turn, requestId="other", message="different job"), auto)
+        self.assertEqual(self.event(r), "superseded")
+
     def test_not_ready(self):
         r = self.arm(require=[self.out])
         self.out.write_bytes(b"")
