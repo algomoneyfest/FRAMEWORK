@@ -25,6 +25,7 @@ A two-hour run with ten-minute checks takes 13 local reads including the initial
 ```text
 Codex or PowerShell  →  Python bridge  →  VS Code extension  →  selected Copilot Chat
 Local status check   →  saved session  →  JSON on your PC
+Optional watch       →  saved turn + output checks  →  one queued Codex notification
 ```
 
 For a ChatGPT workflow, use a local Codex session that can execute shell commands. A standalone browser chat has no direct access to this CLI. You can also use it from Python without Codex.
@@ -96,6 +97,28 @@ python bridge.py result research
 
 `wait` polls the saved state for up to two hours in this example. It returns early when the state leaves `running` or `waiting`. To retrieve a specific saved answer, use `result research --request <request_id>`. A receipt may confirm delivery before VS Code saves a request ID.
 
+### 6. Notify an existing Codex chat when VS Code finishes
+
+Use `watch` to avoid scheduled AI check-ins. A local Python process checks for file changes, waits for writes to settle and reads the saved VS Code turn. It can require one or more fresh output files before calling `codex queue --resume`. Only the notification and any resulting AI work can consume model tokens for this check. The original task in VS Code still has its own costs.
+
+Install this package with `python -m pip install -e .` in an environment available to **both** the watcher and the destination Codex chat. Use a native Codex CLI with `codex queue --help` showing `--resume`. Enable the source workspace first. Run this PowerShell example from a local Codex thread after submitting a VS Code task. Replace the alias and expected report path.
+
+```powershell
+$s = (python -m vscode_bridge status research | ConvertFrom-Json).research
+if (!$s.last_id -or !$env:CODEX_THREAD_ID) { throw "Check the source request and Codex destination." }
+python -m vscode_bridge watch research --name study-001 --request $s.last_id --codex-thread $env:CODEX_THREAD_ID --require .\out\report.csv --background --desktop
+python -m vscode_bridge watch-status study-001
+```
+
+From an ordinary shell, pass the receiving local Codex thread UUID explicitly. Each watch has its own unique name. Use multiple names for separate chats or requests. `--desktop` is optional on Windows and can bring the [destination chat](https://learn.chatgpt.com/docs/reference/commands) to the foreground via `codex://threads/<uuid>`. Omit it when a local daemon handles resume. A busy chat can leave the message queued until it becomes idle. Keep queuing enabled during the test and let the chat process the notice itself.
+
+- The watcher pins the workspace, VS Code session, request and model. An unrelated request or model change stops it. A built-in automatic continuation is recognized. Optional `--prefix STUDY-1` follows subsequent instructions beginning with that exact word in the same thread. Use a unique job tag and include it in the initial prompt.
+- With no `--require`, a successful saved turn generates `turn_ended`. Repeat `--require` for several files. Use a new output directory per run. Each file must be nonempty and modified at or after the original request. The `outputs_ready` notice still requires review of the contents. With missing files the watcher keeps waiting unless `--notify-incomplete` is set. That flag ends the watch with a single `incomplete` notice. Failed and cancelled turns have distinct events. A stale or waiting turn never counts as success.
+- Defaults are `--interval 5 --settle 60 --timeout 86400` in seconds. The process must remain running. Check the PID from `watch-status` after a restart. Use `python -m vscode_bridge watch-run study-001` to resume a registered, unexpired watch after a process exit. `python -m vscode_bridge watch-stop study-001` requests cancellation before submission. An expired or stopped watch needs a fresh name.
+- The bridge submits at most once per source request and destination on this machine. A second watcher for the same pair may yield `duplicate`. A timeout or unrecognized CLI response yields `uncertain`. Check the chat before taking further action. Repeated delivery attempts can create duplicate model turns.
+- **Check the acknowledgement.** `queued` is a CLI receipt. A warning can mean the local daemon could not resume the chat, even with exit code zero. The arriving notice asks the **receiving Codex turn** to run `python -m vscode_bridge watch-ack <name> --code <one-time-code>`. Only the matching destination environment and code record `acknowledged`. Verify this in `watch-status` and inspect the reports before retiring a backup reminder. The acknowledgement is a local handshake, not authentication against other processes running as your user.
+- The message contains a fixed instruction, the watch name, event type and a random acknowledgement code. It appears in the destination conversation and may trigger a model response with that chat's permissions. Use neutral names. The bridge keeps paths and receipts locally under `%APPDATA%\CodexVSCodeBridge\v1\watches`. It sends neither report contents nor VS Code replies to the queue. No network listener or direct writes to Codex chat storage are required.
+
 ## Several threads in Python
 
 Bind your own aliases first. Run the example from the repository or install the package in editable mode. It makes read-only local checks, reports changes and stops after two hours at most.
@@ -160,6 +183,12 @@ Por ejemplo, dejá una optimización de parámetros de MetaTrader 5 en un hilo y
 2. Para consultar, usá `python bridge.py status research`. Para enviar mensajes, instalá la extensión con `python install.py`, recargá VS Code y habilitá solo tu proyecto con `python bridge.py enable <espacio>`.
 3. Comprobá el destino con `doctor` y `probe`. Revisá los permisos antes de usar el ejemplo de envío del paso 4.
 4. Ejecutá `python bridge.py wait research --interval 600 --timeout 7200` y consultá `python bridge.py result research`. Verificá que se hayan generado los archivos que esperabas antes de dar por terminado un trabajo.
+
+### Aviso directo a Codex
+
+El ejemplo del paso 6 supervisa un pedido concreto y avisa una vez a un hilo local. El proceso comprueba archivos en la PC sin consultar al modelo. Con `--require` espera el informe y con `--desktop` puede abrir el hilo de destino. Para un trabajo que requiere varios informes, repetí `--require`. El monitoreo termina al avisar o al vencer el plazo. Cada nuevo pedido necesita su propio seguimiento.
+
+Si ves un mensaje pendiente, dejalo en cola hasta que termine el turno. Comprobá el acuse con `python -m vscode_bridge watch-status study-001`. El estado `queued` indica que Codex aceptó el mensaje. Esperá a ver `acknowledged` y verificá los archivos antes de retirar otro control. La generación de una respuesta sí puede consumir tokens.
 
 ## Donations
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-vscode-bridge"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local Python bridge for Codex and VS Code Copilot Chat. Monitor algorithmic trading research, Python backtests and MQL5 development on Windows."
 requires-python = ">=3.10"
 dependencies = []

@@ -53,6 +53,28 @@ def parser():
             q.add_argument("file", help="Objeto JSON con un mensaje por alias o ID")
             q.add_argument("--batch-id", required=True)
     sub.add_parser("receipt").add_argument("delivery")
+    q = sub.add_parser("watch", help="One local notification when a VS Code request ends")
+    q.add_argument("thread")
+    q.add_argument("--name", required=True)
+    q.add_argument("--codex-thread", help="Destination UUID, default CODEX_THREAD_ID")
+    q.add_argument("--request", help="Pin an existing request ID")
+    q.add_argument("--prefix", help="Follow only this job prefix and automatic continuations")
+    q.add_argument("--require", action="append", default=[], metavar="FILE")
+    q.add_argument(
+        "--notify-incomplete",
+        action="store_true",
+        help="Notify if a turn ends without the requested files",
+    )
+    q.add_argument("--desktop", action="store_true", help="Open the Codex thread on Windows")
+    q.add_argument("--background", action="store_true")
+    q.add_argument("--settle", type=int, default=60)
+    q.add_argument("--interval", type=int, default=5)
+    q.add_argument("--timeout", type=int, default=86400)
+    for op in ("watch-run", "watch-status", "watch-stop", "watch-ack"):
+        q = sub.add_parser(op)
+        q.add_argument("name")
+        if op == "watch-ack":
+            q.add_argument("--code", required=True)
     return p
 
 
@@ -73,6 +95,32 @@ def unique(items):
 
 def execute(a):
     b = Bridge()
+    if a.cmd.startswith("watch"):
+        from . import watch
+
+        if a.cmd == "watch":
+            job = watch.arm(
+                b,
+                a.thread,
+                a.name,
+                destination=a.codex_thread,
+                request=a.request,
+                prefix=a.prefix,
+                require=a.require,
+                notify_incomplete=a.notify_incomplete,
+                desktop=a.desktop,
+                settle=a.settle,
+                interval=a.interval,
+                timeout=a.timeout,
+            )
+            return watch.launch(b, job) if a.background else watch.run(b, a.name)
+        if a.cmd == "watch-ack":
+            return watch.acknowledge(b, a.name, a.code)
+        if a.cmd == "watch-stop":
+            return watch.stop(b, a.name)
+        if a.cmd == "watch-status":
+            return watch.status(b, a.name)
+        return watch.run(b, a.name)
     if a.cmd == "workspaces":
         return b.workspaces()
     if a.cmd == "aliases":
@@ -122,7 +170,21 @@ def main():
         rows = result.values() if args.cmd in ("batch", "status") else [result]
         bad = any(
             isinstance(r, dict)
-            and (r.get("error") or r.get("status") in ("rejected", "unknown", "in_flight"))
+            and (
+                r.get("error")
+                or r.get("status")
+                in (
+                    "rejected",
+                    "unknown",
+                    "in_flight",
+                    "uncertain",
+                    "error",
+                    "expired",
+                    "superseded",
+                    "changed",
+                    "duplicate",
+                )
+            )
             for r in rows
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
