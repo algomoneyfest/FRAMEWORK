@@ -6,6 +6,8 @@ Built by [Algomoneyfest](https://github.com/algomoneyfest) · [**Follow @AMoneyf
 
 This Windows tool connects **OpenAI Codex** or any local command line to existing **GitHub Copilot Chat** conversations in **Visual Studio Code**. It gives algorithmic traders and quantitative developers a way to track long experiments without paying for repeated AI status requests.
 
+**New in v1.1.0** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). Wait locally for a specific task and its reports, then verify receipt in the original conversation. [Guía de avisos en español](#aviso-directo-a-codex).
+
 ## What problem does the bridge solve?
 
 A MetaTrader 5 (MT5) strategy optimization might run while you work on a different Expert Advisor. Give each thread a short alias and skip the repeated check-ins. The bridge checks the saved state locally, so you decide when a result needs another model call.
@@ -119,6 +121,15 @@ From an ordinary shell, pass the receiving local Codex thread UUID explicitly. E
 - **Check the acknowledgement.** `queued` is a CLI receipt. A warning can mean the local daemon could not resume the chat, even with exit code zero. The arriving notice asks the **receiving Codex turn** to run `python -m vscode_bridge watch-ack <name> --code <one-time-code>`. Only the matching destination environment and code record `acknowledged`. Verify this in `watch-status` and inspect the reports before retiring a backup reminder. The acknowledgement is a local handshake, not authentication against other processes running as your user.
 - The message contains a fixed instruction, the watch name, event type and a random acknowledgement code. It appears in the destination conversation and may trigger a model response with that chat's permissions. Use neutral names. The bridge keeps paths and receipts locally under `%APPDATA%\CodexVSCodeBridge\v1\watches`. It sends neither report contents nor VS Code replies to the queue. No network listener or direct writes to Codex chat storage are required.
 
+#### Verify delivery before switching off scheduled checks
+
+If you already use v1.0, update the checkout with `git pull --ff-only` from the repository directory and run `python -m pip install -e .` in your usual environment. The VS Code extension is unchanged. Confirm that both `python -m vscode_bridge watch --help` and `codex queue --help` work.
+
+1. Use a harmless task in a trusted VS Code thread and a **new** report path. Start the watch from step 6. Let the destination Codex turn finish so it can process the message.
+2. If Codex offers to enable queuing, enable it. Leave the notice in the queue. Manually redirecting or resending it would prevent this test from demonstrating automatic delivery.
+3. Check `watch-status` for **both** `"status": "acknowledged"` and `"event": "outputs_ready"`. Inspect the actual report. Acknowledging an incomplete turn or an initial connection test only establishes receipt of that particular notice.
+4. If the status remains `queued`, check the destination UUID and whether the chat is busy. A CLI warning can indicate a resume issue. Keep a fallback check until the full test succeeds. After a successful test, leave only the monitor you need.
+
 ## Several threads in Python
 
 Bind your own aliases first. Run the example from the repository or install the package in editable mode. It makes read-only local checks, reports changes and stops after two hours at most.
@@ -189,6 +200,8 @@ Por ejemplo, dejá una optimización de parámetros de MetaTrader 5 en un hilo y
 El ejemplo del paso 6 supervisa un pedido concreto y avisa una vez a un hilo local. El proceso comprueba archivos en la PC sin consultar al modelo. Con `--require` espera el informe y con `--desktop` puede abrir el hilo de destino. Para un trabajo que requiere varios informes, repetí `--require`. El monitoreo termina al avisar o al vencer el plazo. Cada nuevo pedido necesita su propio seguimiento.
 
 Si ves un mensaje pendiente, dejalo en cola hasta que termine el turno. Comprobá el acuse con `python -m vscode_bridge watch-status study-001`. El estado `queued` indica que Codex aceptó el mensaje. Esperá a ver `acknowledged` y verificá los archivos antes de retirar otro control. La generación de una respuesta sí puede consumir tokens.
+
+**Prueba de recepción automática.** Si Codex ofrece «Activar la puesta en cola», podés aceptarlo. Dejá que el turno termine sin pulsar «Redirigir» ni reenviar el aviso. Al probar con un informe nuevo, comprobá que el mismo seguimiento muestre `acknowledged` y `outputs_ready`. Abrí el informe y revisá el resultado. Si recibiste solo el mensaje de conexión o un aviso de trabajo incompleto, mantené el respaldo. La [guía del paso 6](#6-notify-an-existing-codex-chat-when-vs-code-finishes) incluye la actualización desde v1.0.
 
 ## Donations
 
