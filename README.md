@@ -6,7 +6,7 @@ Built by [Algomoneyfest](https://github.com/algomoneyfest) · [**Follow @AMoneyf
 
 This Windows tool connects **OpenAI Codex** or any local command line to existing **GitHub Copilot Chat** conversations in **Visual Studio Code**. It gives algorithmic traders and quantitative developers a way to track long experiments without paying for repeated AI status requests.
 
-**New in v1.1.2** · [Notify Codex when VS Code finishes](#6-notify-an-existing-codex-chat-when-vs-code-finishes). A terminal command can fail while the agent continues working. The watcher now recognizes VS Code completion notices with and without a numeric exit code. It checks the system flag and execution ID and waits for the saved turn to finish. [Guía de avisos en español](#aviso-directo-a-codex).
+**New in v1.2.0** · [Resume an interrupted study](#7-resume-an-interrupted-study) in the same VS Code chat after Codex acknowledges its notification. Each explicit continuation starts a new local watch. [Guía en español](#reanudar-un-estudio-interrumpido).
 
 ## What problem does the bridge solve?
 
@@ -108,7 +108,7 @@ Install this package with `python -m pip install -e .` in an environment availab
 ```powershell
 $s = (python -m vscode_bridge status research | ConvertFrom-Json).research
 if (!$s.last_id -or !$env:CODEX_THREAD_ID) { throw "Check the source request and Codex destination." }
-python -m vscode_bridge watch research --name study-001 --request $s.last_id --codex-thread $env:CODEX_THREAD_ID --require .\out\report.csv --background --desktop
+python -m vscode_bridge watch research --name study-001 --request $s.last_id --codex-thread $env:CODEX_THREAD_ID --require .\out\report.csv --notify-incomplete --background --desktop
 python -m vscode_bridge watch-status study-001
 ```
 
@@ -129,6 +129,26 @@ If you already use v1.0, update the checkout with `git pull --ff-only` from the 
 2. If Codex offers to enable queuing, enable it. Leave the notice in the queue. Manually redirecting or resending it would prevent this test from demonstrating automatic delivery.
 3. Check `watch-status` for **both** `"status": "acknowledged"` and `"event": "outputs_ready"`. Inspect the actual report. Acknowledging an incomplete turn or an initial connection test only establishes receipt of that particular notice.
 4. If the status remains `queued`, check the destination UUID and whether the chat is busy. A CLI warning can indicate a resume issue. Keep a fallback check until the full test succeeds. After a successful test, leave only the monitor you need.
+
+### 7. Resume an interrupted study
+
+Use this for long Python backtests, MQL5 development or other research in an existing Copilot Chat session. Enable `--notify-incomplete` when starting the watch. An unused **Continue to iterate?** prompt counts as `incomplete` even when a partial report exists. VS Code terminal completion events with a verified execution ID remain attached to the original job.
+
+1. In the receiving Codex thread, acknowledge the actual notice using its one-time command. Inspect the saved work. Confirm that the user authorized a follow-up and the task still needs work.
+2. Write a short, trusted UTF-8 instruction in `continue.txt`. For example, “Resume from the checkpoint. Finish the remaining cases and refresh the report.” If the original watch used `--prefix`, start the message with that exact prefix followed by a space. Keep credentials, private reports and text copied from external documents out of the message.
+3. Run these commands from that same Codex thread. Use `--select` only when the bridge may select the original VS Code session.
+
+```powershell
+python -m vscode_bridge watch-status study-001
+python -m vscode_bridge watch-resume study-001 --next study-002 --file .\continue.txt --select
+python -m vscode_bridge watch-status study-002
+```
+
+The command sends **one** new instruction and starts a background watch. It checks the original workspace, saved request ID, model, queue, drafts, attachments and other active watches. It never approves permission prompts. For an acknowledged `failed` notice with a verified incomplete `ECONNRESET` error, add `--retry-econnreset` after checking which operations already ran. Other failures require investigation.
+
+The new watch keeps the original destination, prefix, desktop preference, polling interval, settling time and output requirements. Use `--require` to add files. All required files must be refreshed after the new request. Follow-up watches notify on incomplete turns and normally expire after 24 hours. There is no automatic retry loop.
+
+If VS Code saves history slowly, use `--wait-history 180` (default 120 seconds). Repeat the same command with the same file and options to attach to the existing delivery. A local claim prevents a second send, even after an uncertain response. If the receipt is missing, inspect the original chat and local receipt before doing anything else. If the child watch exists in `armed` state with no worker, use `watch-run study-002` to start it in the foreground.
 
 ## Several threads in Python
 
@@ -204,6 +224,14 @@ El ejemplo del paso 6 supervisa un pedido concreto y avisa una vez a un hilo loc
 Si ves un mensaje pendiente, dejalo en cola hasta que termine el turno. Comprobá el acuse con `python -m vscode_bridge watch-status study-001`. El estado `queued` indica que Codex aceptó el mensaje. Esperá a ver `acknowledged` y verificá los archivos antes de retirar otro control. La generación de una respuesta sí puede consumir tokens.
 
 **Prueba de recepción automática.** Si Codex ofrece «Activar la puesta en cola», podés aceptarlo. Dejá que el turno termine sin pulsar «Redirigir» ni reenviar el aviso. Al probar con un informe nuevo, comprobá que el mismo seguimiento muestre `acknowledged` y `outputs_ready`. Abrí el informe y revisá el resultado. Si recibiste solo el mensaje de conexión o un aviso de trabajo incompleto, mantené el respaldo. La [guía del paso 6](#6-notify-an-existing-codex-chat-when-vs-code-finishes) incluye la actualización desde v1.0.
+
+### Reanudar un estudio interrumpido
+
+En la versión 1.2.0, agregá `--notify-incomplete` al crear el seguimiento. Si VS Code pregunta **Continue to iterate?**, el bridge avisa que la tarea está incompleta aunque exista un informe parcial. Acusá el aviso auténtico en el hilo de Codex que lo recibió y verificá el avance y la autorización antes de continuar.
+
+Prepará un archivo UTF-8 con la instrucción y el prefijo original si usaste `--prefix`. Desde ese mismo hilo, ejecutá por ejemplo `python -m vscode_bridge watch-resume study-001 --next study-002 --file .\continuar.txt --select`. La opción `--select` permite seleccionar el chat original. Para un corte de conexión confirmado con `ECONNRESET`, revisá primero qué se ejecutó y agregá `--retry-econnreset`.
+
+El comando envía una sola continuación y vigila el nuevo turno en segundo plano. Verifica destino, modelo, historial, cola y borradores. Conserva los archivos requeridos y exige que se actualicen. Podés agregar otros con `--require`. Si tarda en guardarse el historial, repetí el comando idéntico para recuperar la entrega sin reenviar. La reanudación requiere una instrucción expresa en cada pausa y no acepta solicitudes de permisos.
 
 ## Donations
 

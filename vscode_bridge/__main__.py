@@ -70,6 +70,20 @@ def parser():
     q.add_argument("--settle", type=int, default=60)
     q.add_argument("--interval", type=int, default=5)
     q.add_argument("--timeout", type=int, default=86400)
+    q = sub.add_parser(
+        "watch-resume", help="Send one authorized follow-up and watch its saved turn"
+    )
+    q.add_argument("name", help="Acknowledged watch in this Codex thread")
+    q.add_argument("--next", required=True, help="Unique name for the next watch")
+    q.add_argument("--file", required=True, help="UTF-8 continuation instruction or - for stdin")
+    q.add_argument(
+        "--select", action="store_true", help="Allow selecting the original VS Code chat"
+    )
+    q.add_argument("--require", action="append", default=[], help="Additional required output")
+    q.add_argument("--retry-econnreset", action="store_true", help="Only for a verified ECONNRESET")
+    q.add_argument(
+        "--wait-history", type=int, default=120, help="Seconds to wait for saved history"
+    )
     for op in ("watch-run", "watch-status", "watch-stop", "watch-ack"):
         q = sub.add_parser(op)
         q.add_argument("name")
@@ -114,6 +128,19 @@ def execute(a):
                 timeout=a.timeout,
             )
             return watch.launch(b, job) if a.background else watch.run(b, a.name)
+        if a.cmd == "watch-resume":
+            from .resume import resume
+
+            return resume(
+                b,
+                a.name,
+                a.next,
+                source(a.file),
+                select=a.select,
+                require=a.require,
+                retry_reset=a.retry_econnreset,
+                wait_history=a.wait_history,
+            )
         if a.cmd == "watch-ack":
             return watch.acknowledge(b, a.name, a.code)
         if a.cmd == "watch-stop":

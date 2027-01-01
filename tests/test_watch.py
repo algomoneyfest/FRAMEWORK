@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vscode_bridge import Bridge, BridgeError, watch
+from vscode_bridge.resume import resume
 
 
 VS = "11111111-2222-3333-4444-555555555555"
@@ -285,3 +286,158 @@ class WatchTests(unittest.TestCase):
         self.arm("check-3")
         self.b.enable("project", False)
         self.assertEqual(watch.run(self.b, "check-3")["status"], "disabled")
+
+    def prepare_resume(self, reset=False, ack=True):
+        self.turn["response"] = [{"kind": "confirmation", "title": "Continue to iterate?"}]
+        if reset:
+            self.turn["modelState"]["value"] = 3
+            self.turn["response"] = []
+            self.turn["result"] = {
+                "errorDetails": {
+                    "code": "failed",
+                    "message": "[ECONNRESET]",
+                    "responseIsIncomplete": True,
+                }
+            }
+        self.save()
+        self.out.write_text("partial")
+        job = self.arm(require=[self.out], notify_incomplete=True)
+        event = self.event(job)
+        self.assertEqual(event, "failed" if reset else "incomplete")
+        with patch.object(watch, "_queue", return_value={"status": "queued"}) as call:
+            watch.deliver(self.b, job, self.b.status("demo"), event)
+            code = re.search(r"--code ([a-f0-9]{32})", call.call_args.args[1])[1]
+        env = patch.dict(os.environ, CODEX_THREAD_ID=DEST)
+        env.start()
+        self.addCleanup(env.stop)
+        if ack:
+            watch.acknowledge(self.b, "check-1", code)
+        self.b.doctor = lambda key: {"status": "online"}
+        self.msg = "TEST-1 Complete the report"
+        self.next = dict(
+            self.turn,
+            requestId="turn2",
+            timestamp=3000,
+            message=self.msg,
+            modelState={"value": 0},
+            response=[],
+        )
+
+    def send_rpc(self, key, data, timeout):
+        self.assertEqual(data["last"], "turn1")
+        self.assertEqual(data["id"], VS)
+        self.assertEqual(data["message"], self.msg)
+        receipt = dict(
+            workspace=key,
+            id=VS,
+            delivery=data["delivery"],
+            hash=watch.digest(self.msg),
+            previous="turn1",
+            status="sent",
+        )
+        watch.write_json(self.b.home / key / "receipts" / (data["delivery"] + ".json"), receipt)
+        return receipt
+
+    def test_pause_with_files_reattaches_without_resending(self):
+        self.prepare_resume()
+        extra = self.root / "check.json"
+        args = (self.b, "check-1", "check-2", self.msg)
+        opts = dict(require=[extra], wait_history=0)
+        with (
+            patch.object(self.b, "_rpc", side_effect=self.send_rpc) as rpc,
+            patch.object(watch, "launch", return_value={"status": "started"}) as launch,
+        ):
+            with self.assertRaisesRegex(BridgeError, "History pending"):
+                resume(*args, **opts)
+            self.save(self.next)
+            result = resume(*args, **opts)
+            self.assertEqual(result["request"], "turn2")
+            child = resume(*args, **opts)
+            self.assertEqual(child["require"], [str(self.out.resolve()), str(extra.resolve())])
+            self.assertEqual(child["destination"], DEST)
+            self.assertEqual(child["since"], 3000000000)
+            self.assertTrue(child["notify_incomplete"])
+            with self.assertRaises(BridgeError):
+                resume(self.b, "check-1", "other", self.msg)
+            self.assertEqual(rpc.call_count, 1)
+            self.assertEqual(launch.call_count, 1)
+
+    def test_resume_refuses_unacknowledged_or_different_thread(self):
+        self.prepare_resume(ack=False)
+        with self.assertRaisesRegex(BridgeError, "Acknowledge"):
+            resume(self.b, "check-1", "next", self.msg)
+
+    def test_resume_rejects_mismatches_and_other_confirmations(self):
+        self.prepare_resume()
+        args = (self.b, "check-1", "next", self.msg)
+        with patch.object(self.b, "send") as send:
+            with patch.dict(os.environ, CODEX_THREAD_ID=VS), self.assertRaises(BridgeError):
+                resume(*args)
+            with self.assertRaises(BridgeError):
+                resume(*args[:-1], "TEST-11 different study")
+            with self.assertRaises(BridgeError):
+                resume(*args, retry_reset=True)
+            self.turn["response"][-1]["title"] = "Allow this command?"
+            self.save()
+            with self.assertRaises(BridgeError):
+                resume(*args)
+            self.turn["response"][-1].update(title="Continue to iterate?", isUsed=True)
+            self.save()
+            with self.assertRaises(BridgeError):
+                resume(*args)
+            self.turn["response"][-1]["isUsed"] = False
+            self.save(dict(self.turn, requestId="another"))
+            with self.assertRaises(BridgeError):
+                resume(*args)
+            self.save()
+            self.arm("competing")
+            with self.assertRaisesRegex(BridgeError, "already active"):
+                resume(*args)
+            send.assert_not_called()
+
+    def test_resume_stops_for_draft_or_model_change(self):
+        self.prepare_resume()
+        for fields in (
+            {"inputState": {"inputText": "draft"}},
+            {"inputState": {"attachments": [{}]}},
+            {"pendingRequests": [{}]},
+            {"requests": [dict(self.turn, modelId="m/b")]},
+        ):
+            self.save()
+            obj = json.loads(self.file.read_text(encoding="utf-8"))
+            obj["v"].update(fields)
+            self.file.write_text(json.dumps(obj) + "\n", encoding="utf-8")
+            with patch.object(self.b, "send") as send, self.assertRaises(BridgeError):
+                resume(self.b, "check-1", "next", self.msg)
+            send.assert_not_called()
+
+    def test_reset_is_explicit_and_bound_to_error(self):
+        self.prepare_resume(reset=True)
+        args = (self.b, "check-1", "next", self.msg)
+        with self.assertRaises(BridgeError):
+            resume(*args)
+        self.turn["result"]["errorDetails"]["message"] = "Quota exceeded"
+        self.save()
+        with self.assertRaises(BridgeError):
+            resume(*args, retry_reset=True)
+        self.turn["result"]["errorDetails"]["message"] = "[ECONNRESET]"
+        self.save()
+
+        def rpc(*a):
+            receipt = self.send_rpc(*a)
+            self.save(self.next)
+            return dict(receipt, request_id="turn2")
+
+        with (
+            patch.object(self.b, "_rpc", side_effect=rpc),
+            patch.object(watch, "launch", return_value={}),
+        ):
+            self.assertEqual(resume(*args, retry_reset=True)["request"], "turn2")
+
+    def test_missing_receipt_never_reposts(self):
+        self.prepare_resume()
+        with patch.object(self.b, "_rpc", return_value={"status": "unknown"}) as rpc:
+            for _ in range(2):
+                with self.assertRaises(BridgeError):
+                    resume(self.b, "check-1", "next", self.msg)
+            self.assertEqual(rpc.call_count, 1)

@@ -117,6 +117,8 @@ def arm(
     settle=60,
     interval=5,
     timeout=86400,
+    parent_delivery=None,
+    expected_model=None,
 ):
     """Register one event, bound to immutable workspace, session, request and destination."""
     root = directory(bridge, name)
@@ -131,6 +133,8 @@ def arm(
     request = request or info["last_id"]
     if not info["enabled"] or not request or not _linked(doc, request, prefix):
         raise BridgeError("Disabled workspace or mismatched request or job prefix.")
+    if expected_model is not None and expected_model != info["model"]:
+        raise BridgeError("Model changed before the follow-up could be watched.")
     if not info["model"] or "model_changed_or_missing" in info["blocked"]:
         raise BridgeError("Cannot pin the model for this turn.")
     if not shutil.which("codex"):
@@ -153,6 +157,8 @@ def arm(
         expires=time.time() + timeout,
         status="armed",
     )
+    if parent_delivery:
+        record["parent_delivery"] = parent_delivery
     try:
         write_json(root / "watch.json", record, exclusive=True)
     except FileExistsError as exc:
@@ -160,6 +166,17 @@ def arm(
             "Watch ID already exists. Inspect watch-status or choose a new ID."
         ) from exc
     return record
+
+
+def iteration_pause(request):
+    """Only the specific unused VS Code iteration prompt qualifies for continuation."""
+    last = (request.get("response") or [None])[-1]
+    return (
+        isinstance(last, dict)
+        and last.get("kind") == "confirmation"
+        and last.get("title") == "Continue to iterate?"
+        and not last.get("isUsed")
+    )
 
 
 def classify(record, info, doc):
@@ -182,6 +199,8 @@ def classify(record, info, doc):
         return None
     if info["state"] != "completed":
         return info["state"]
+    if iteration_pause(doc["requests"][-1]):
+        return "incomplete"
     if not record["require"]:
         return "turn_ended"
     return "outputs_ready" if _fresh(record["require"], record["since"]) else "incomplete"
